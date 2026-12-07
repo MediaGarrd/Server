@@ -256,10 +256,12 @@ class DtoWireFormatTest {
     }
 
     @Test
-    void serviceDefinitionKeepsNameAndPaths() throws Exception {
-        assertWire("/wire/service-definition", "{\"name\":\"plex\",\"paths\":[\"/a\",\"/b\"]}");
+    void serviceDefinitionKeepsNamePathsAndExcludes() throws Exception {
+        assertWire("/wire/service-definition", "{\"name\":\"plex\",\"paths\":[\"/a\",\"/b\"],\"excludes\":[]}");
+        assertEcho("/wire/echo/service-definition", "{\"name\":\"plex\",\"paths\":[\"/a\",\"/b\"],\"excludes\":[\"/a/cache\"]}",
+            "{\"name\":\"plex\",\"paths\":[\"/a\",\"/b\"],\"excludes\":[\"/a/cache\"]}");
         assertEcho("/wire/echo/service-definition", "{\"name\":\"plex\",\"paths\":[\"/a\",\"/b\"]}",
-            "{\"name\":\"plex\",\"paths\":[\"/a\",\"/b\"]}");
+            "{\"name\":\"plex\",\"paths\":[\"/a\",\"/b\"],\"excludes\":[]}");
     }
 
     @Test

@@ -75,7 +75,7 @@ class DatabaseSnapshotServiceTest {
             Files.copy(zip.getInputStream(entry), extracted);
             try (var connection = DriverManager.getConnection("jdbc:sqlite:" + extracted); var statement = connection.createStatement()) {
                 assertEquals("ok", statement.executeQuery("PRAGMA quick_check").getString(1));
-                assertEquals(2, statement.executeQuery("PRAGMA user_version").getInt(1));
+                assertEquals(3, statement.executeQuery("PRAGMA user_version").getInt(1));
                 assertEquals("radarr", statement.executeQuery("SELECT name FROM services").getString(1));
             }
         }

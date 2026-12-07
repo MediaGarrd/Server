@@ -11,10 +11,21 @@ Set these in `environment` in `docker-compose.yml`. Durations use ISO-8601, for 
 | `MEDIAGARRD_DATABASE_PATH` | `/var/lib/mediagarrd/db/mediagarrd.db` | The database file, inside the container. It must be on a mounted volume. |
 | `MEDIAGARRD_COMPRESSION_LEVEL` | `1` | How hard files are compressed in archives, from `0` (store, no compression) to `9` (smallest, slowest). Files that are already compressed (zip, gz, tgz, bz2, xz, zst, 7z, rar, jpg, jpeg, png, gif, webp, mp4, mkv, mp3, flac, ogg, mov, avi, webm, m4v, m4a, aac, opus, heic, avif, lz4, zstd, jar, docx, xlsx, pptx) are always stored. The server refuses to start with a value outside 0 to 9. |
 | `MEDIAGARRD_OPEN_PAIRING` | `false` | Set to `true` to open pairing on start and print a new `Pairing PIN` in the logs even when clients are already paired. A warning is logged on every start while it is set, so remove it once the new client is paired. |
+| `MEDIAGARRD_DISCOVERY_ENABLED` | `true` | Answer Client discovery probes on UDP (see [Discovery](#discovery)). Set to `false` to turn the responder off. |
+| `MEDIAGARRD_DISCOVERY_PORT` | `38472` | The UDP port the discovery responder listens on. |
+| `MEDIAGARRD_DISCOVERY_ADVERTISED_PORT` | `SERVER_PORT` | The port the responder tells Clients to use. Set it when the published port differs from `SERVER_PORT`, for example `9000:38471`. If the Client cannot reach the advertised port it tries its usual ports on that address. |
 | `MEDIAGARRD_HELPER_IMAGE` | `busybox:stable` | The image used for the helper containers that read each service's files. |
 | `MEDIAGARRD_UPDATE_REPOSITORY` | `MediaGarrd/Server` | The GitHub repository checked for new releases. |
 | `MEDIAGARRD_GITHUB_API_URL` | `https://api.github.com` | The GitHub API used for the release check. |
 | `MEDIAGARRD_UPDATE_CHECK_INTERVAL` | `PT24H` | How often the release check runs. Minimum `PT1H`. |
+
+## Discovery
+The server answers a small UDP probe so the Client's **Scan Local Network** can find it even on a port the Client does not try by default. The wire format is in [API.md](./API.md#discovery-udp). The responder is on by default, listens on `38472/udp` on all interfaces, and fails soft: if the port is taken it logs a warning and the server starts without it.
+
+- **Docker networking.** A probe is a UDP broadcast. A Docker bridge network does not deliver broadcasts from the LAN to a published port reliably, and a Client container on a bridge network cannot broadcast onto the host's LAN. The example compose file keeps the server on a bridge network, publishing `38471` and `38472/udp`. The Client's example runs on the host network and finds the server with its port scan, since `38471` is one of the ports it tries, and unicast probes reach the published UDP port. Use `network_mode: host` for the server only when it runs on a port the Client does not try and you want broadcast discovery: remove `ports` from the compose file, and `SERVER_PORT` becomes the port on the host. A Client in a bridge network finds the server by setting its `MEDIAGARRD_SCAN_SUBNETS` (see the Client docs).
+- **What it reveals.** Only the port the API listens on and that it speaks `http`, never the address, the version or anything stored. Finding the server is not authentication: the API still needs a token.
+- **Who gets an answer.** Only probes from loopback, link-local, private (RFC 1918) and IPv6 unique-local addresses. With host networking on a machine that is on the internet, the UDP port is still reachable, so block `38472/udp` at the firewall or set `MEDIAGARRD_DISCOVERY_ENABLED=false` there.
+- **Limits.** A reply is never longer than the probe, which is at most 128 bytes, so the responder cannot amplify traffic. Each source gets 5 answers and then 1 per second, and the server answers at most 20 per second in total.
 
 ## Failure webhook
 An optional URL that gets a message when a backup run ends `failed` or `partial`, so a failed scheduled backup (which only retries after the next interval) does not go unnoticed. Set it on the setup page, through `PUT /api/v1/notifications/webhook` (see [API.md](./API.md#failure-webhook)), or from the Client dashboard. It is stored in the settings table; empty means disabled. Use the **Send Test** button or `POST /api/v1/notifications/webhook/test` to check it.
@@ -61,7 +72,7 @@ Serve the API over HTTPS when it is reachable beyond a network you trust, becaus
 - **The PIN stays usable until a Client confirms.** After a correct PIN it keeps working; an unconfirmed pairing is dropped after 5 minutes. Several Clients may pair meanwhile and only the first to confirm is kept. The Client stores its token before confirming, so a confirmation whose replies were lost is completed by its next request and never leaves the Client unpaired; if the pending pairing expired first, the Client is asked to pair again and the PIN is still open. A correct PIN does not reset the wrong-attempt counter until pairing closes. A lockout that rotates the PIN does not cancel a pairing already started with the old one.
 - **Lockouts are global.** Anyone who can reach the port can lock PIN entry for 10 minutes by sending wrong PINs, and the PIN is replaced when that happens. This is an accepted trade-off; restart the server or wait to recover.
 - **Unpairing the last Client reopens pairing** and prints a fresh `Pairing PIN` in the logs, so the server is never stranded.
-- **Limits.** Request bodies over 64 KiB are refused with `413`. A service has at most 32 paths of at most 4096 characters, and a PIN or code is at most 64 characters.
+- **Limits.** Request bodies over 64 KiB are refused with `413`. A service has at most 32 paths and 32 excluded paths of at most 4096 characters each (after brace expansion), and a PIN or code is at most 64 characters.
 - **Setup sessions** expire after 30 minutes without use, and the setup cookie is `Secure` when the request is HTTPS or carries `X-Forwarded-Proto: https`.
 - **Pairing codes:** creating one when 10 are open drops the oldest, so a paired Client can invalidate another's code.
 

@@ -7,6 +7,7 @@ FROM eclipse-temurin:21.0.13_9-jre
 WORKDIR /app
 COPY --from=build /workspace/build/libs/*.jar app.jar
 EXPOSE 8080
+EXPOSE 38472/udp
 
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=50"
 

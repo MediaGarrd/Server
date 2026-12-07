@@ -33,6 +33,7 @@ final class FullContextSupport {
         registry.add("mediagarrd.database-path", () -> dataDir.resolve("mediagarrd.db").toString());
         registry.add("mediagarrd.backup-root", () -> dataDir.resolve("backups").toString());
         registry.add("mediagarrd.helper-image", () -> "alpine:3");
+        registry.add("mediagarrd.discovery-enabled", () -> "false");
         registry.add("mediagarrd.github-api-base-url", () -> "http://127.0.0.1:1");
     }
 

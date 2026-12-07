@@ -10,8 +10,14 @@ services:
       - MEDIAGARRD_RETENTION_COUNT=10
     ports:
       - "38471:38471"
+      - "38472:38472/udp"
     volumes:
       - "./data/server/backups:/var/lib/mediagarrd/backups"
       - "./data/server/db:/var/lib/mediagarrd/db"
       - /var/run/docker.sock:/var/run/docker.sock
+    # A Client on the host network finds this server by scanning port 38471. Docker's
+    # bridge network does not reliably deliver UDP broadcasts to a published port, so
+    # if you change the port and want broadcast discovery, remove "ports" and use host
+    # networking (SERVER_PORT is then the host port; firewall 38472/udp on a public host):
+    # network_mode: host
     restart: unless-stopped

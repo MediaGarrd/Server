@@ -223,6 +223,85 @@ class ConfigControllerTest {
     }
 
     @Test
+    void expandsBracesInPathsAndExcludes() throws Exception {
+        when(services.fetchService("plex")).thenReturn(Optional.empty());
+
+        mockMvc.perform(json(post("/api/v1/services"),
+                "{\"name\": \"plex\", \"paths\": [\"/srv/plex/{config,data}\"], \"excludes\": [\"/srv/plex/data/{cache,tmp}\"]}"))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.paths", hasSize(2)))
+            .andExpect(jsonPath("$.paths[0]").value("/srv/plex/config"))
+            .andExpect(jsonPath("$.paths[1]").value("/srv/plex/data"))
+            .andExpect(jsonPath("$.excludes[0]").value("/srv/plex/data/cache"))
+            .andExpect(jsonPath("$.excludes[1]").value("/srv/plex/data/tmp"));
+
+        verify(services).addService(new ServiceDefinition("plex", List.of("/srv/plex/config", "/srv/plex/data"),
+            List.of("/srv/plex/data/cache", "/srv/plex/data/tmp")));
+    }
+
+    @Test
+    void rejectsBadBraceExpansion() throws Exception {
+        mockMvc.perform(json(post("/api/v1/services"), "{\"name\": \"plex\", \"paths\": [\"/srv/{a,b\"]}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.error").value("Unbalanced braces in path: /srv/{a,b"));
+        mockMvc.perform(json(post("/api/v1/services"), "{\"name\": \"plex\", \"paths\": [\"/{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}\"]}"))
+            .andExpect(status().isBadRequest());
+        mockMvc.perform(json(post("/api/v1/services"), "{\"name\": \"plex\", \"paths\": [\"/srv/{a,b}\"], \"excludes\": [\"/srv/{c,\"]}"))
+            .andExpect(status().isBadRequest());
+
+        verify(services, never()).addService(any());
+    }
+
+    @Test
+    void returnsEmptyExcludesWhenNoneAreSet() throws Exception {
+        when(services.fetchServices()).thenReturn(List.of(RADARR));
+
+        mockMvc.perform(get("/api/v1/services")).andExpect(jsonPath("$[0].excludes", hasSize(0)));
+    }
+
+    @Test
+    void rejectsInvalidExcludes() throws Exception {
+        mockMvc.perform(json(post("/api/v1/services"), "{\"name\": \"radarr\", \"paths\": [\"/srv/radarr\"], \"excludes\": [\"/srv/other\"]}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.error").value("Excluded path must be inside one of the service's paths: /srv/other"));
+        mockMvc.perform(json(post("/api/v1/services"), "{\"name\": \"radarr\", \"paths\": [\"/srv/radarr\"], \"excludes\": [\"/srv/radarr\"]}"))
+            .andExpect(status().isBadRequest());
+
+        verify(services, never()).addService(any());
+    }
+
+    @Test
+    void updateWithoutExcludesKeepsTheStoredOnesAndAnEmptyListClearsThem() throws Exception {
+        ServiceDefinition stored = new ServiceDefinition("radarr", List.of("/srv/radarr"), List.of("/srv/radarr/cache"));
+        when(services.fetchService("radarr")).thenReturn(Optional.of(stored));
+
+        mockMvc.perform(json(put("/api/v1/services/radarr"), RADARR_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.excludes[0]").value("/srv/radarr/cache"));
+        verify(services).updateService("radarr", stored);
+
+        mockMvc.perform(json(put("/api/v1/services/radarr"), "{\"name\": \"radarr\", \"paths\": [\"/srv/radarr\"], \"excludes\": null}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.excludes[0]").value("/srv/radarr/cache"));
+
+        mockMvc.perform(json(put("/api/v1/services/radarr"), "{\"name\": \"radarr\", \"paths\": [\"/srv/radarr\"], \"excludes\": []}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.excludes", hasSize(0)));
+        verify(services).updateService("radarr", RADARR);
+    }
+
+    @Test
+    void updateKeepingExcludesFailsWhenThePathsNoLongerContainThem() throws Exception {
+        ServiceDefinition stored = new ServiceDefinition("radarr", List.of("/srv/radarr"), List.of("/srv/radarr/cache"));
+        when(services.fetchService("radarr")).thenReturn(Optional.of(stored));
+
+        mockMvc.perform(json(put("/api/v1/services/radarr"), "{\"name\": \"radarr\", \"paths\": [\"/srv/other\"]}"))
+            .andExpect(status().isBadRequest());
+
+        verify(services, never()).updateService(anyString(), any());
+    }
+
+    @Test
     void rejectsDuplicateService() throws Exception {
         when(services.fetchService("radarr")).thenReturn(Optional.of(RADARR));
 

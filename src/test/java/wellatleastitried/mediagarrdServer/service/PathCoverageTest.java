@@ -40,4 +40,34 @@ class PathCoverageTest {
         assertEquals(List.of(a), owners.stream().map(Owner::item).toList());
         assertEquals(List.of(b), owners.get(0).covered());
     }
+
+    private static Item itemWithExcludes(String service, String path, String... excludes) {
+        return new Item(new ServiceDefinition(service, List.of(path), List.of(excludes)), 0);
+    }
+
+    @Test
+    void anOwnerDoesNotCoverAPathThatOverlapsOneOfItsExcludes() {
+        Item owner = itemWithExcludes("a", "/srv", "/srv/media/photos/cache");
+        Item inside = item("b", "/srv/media/photos");
+        Item below = item("c", "/srv/media/photos/cache/thumbs");
+        Item unrelated = item("d", "/srv/media/music");
+
+        List<Owner> owners = PathCoverage.plan(List.of(owner, inside, below, unrelated));
+
+        assertEquals(List.of(owner, inside), owners.stream().map(Owner::item).toList());
+        assertEquals(List.of(unrelated), owners.get(0).covered());
+        assertEquals(List.of(below), owners.get(1).covered());
+        assertEquals(List.of(owner, below), PathCoverage.plan(List.of(owner, below)).stream().map(Owner::item).toList());
+    }
+
+    @Test
+    void anExcludeTheCandidatesServiceAlsoHasDoesNotStopCoverage() {
+        Item owner = new Item(new ServiceDefinition("a", List.of("/srv/plex", "/srv/plex/data"), List.of("/srv/plex/data/cache")), 0);
+        Item nested = new Item(owner.service(), 1);
+
+        List<Owner> owners = PathCoverage.plan(List.of(owner, nested));
+
+        assertEquals(List.of(owner), owners.stream().map(Owner::item).toList());
+        assertEquals(List.of(nested), owners.get(0).covered());
+    }
 }

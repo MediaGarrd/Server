@@ -9,9 +9,11 @@ export function initWebhook(form, notify) {
   const label = form.querySelector('[data-webhook-status]');
   const buttons = form.querySelectorAll('button');
 
-  function show(status) {
+  function show(status, { clearInput = true } = {}) {
     label.textContent = describe(status);
-    url.value = '';
+    if (clearInput) {
+      url.value = '';
+    }
   }
 
   async function busy(task) {
@@ -25,10 +27,10 @@ export function initWebhook(form, notify) {
     }
   }
 
-  async function save() {
+  async function save(options) {
     const value = url.value.trim();
     if (value) {
-      show(await api.updateWebhook(value));
+      show(await api.updateWebhook(value), options);
     }
     return value;
   }
@@ -52,7 +54,7 @@ export function initWebhook(form, notify) {
   }));
 
   form.querySelector('[data-webhook-test]').addEventListener('click', () => busy(async () => {
-    await save();
+    await save({ clearInput: false });
     const result = await api.testWebhook();
     if (result.delivered) {
       notify.ok('Test message delivered');

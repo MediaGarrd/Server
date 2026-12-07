@@ -44,9 +44,11 @@ public class ServiceConfigService {
         });
     }
 
-    public ServiceDefinition update(String name, ServiceDefinition service) {
+    public ServiceDefinition update(String name, ServiceDefinition requested, boolean keepExcludes) {
         return lifecycle.whileIdle(() -> {
-            String currentName = require(name).name();
+            ServiceDefinition current = require(name);
+            String currentName = current.name();
+            ServiceDefinition service = keepExcludes ? requested.withExcludes(current.excludes()).validate() : requested;
             if (!service.name().equalsIgnoreCase(currentName)) {
                 requireNameFree(service.name());
             }

@@ -41,6 +41,12 @@ public class ServiceBackupRunner {
 
     record ArchiveResult(int entries, Set<String> confirmed) {}
 
+    @FunctionalInterface
+    interface FileSource {
+
+        InputStream open(String hostPath) throws IOException;
+    }
+
     public static final class Tally {
 
         private final String serviceName;
@@ -117,7 +123,8 @@ public class ServiceBackupRunner {
         String hostPath = service.paths().get(index);
         Path part = serviceDirectory.resolve(index + PART_SUFFIX);
         try (InputStream tar = docker.copyFrom(containerId, hostPath)) {
-            ArchiveResult result = archive(tar, hostPath, part, compression, excluded, covered);
+            ArchiveResult result = archive(tar, hostPath, part, compression, excluded, covered, entryNames(service.excludes()),
+                path -> docker.copyFrom(containerId, path));
             LOGGER.info("[{}] Copied {} ({} entries)", service.name(), hostPath, result.entries());
             return new PathCopy(index, hostPath, true, null, result.confirmed());
         } catch (IOException | RuntimeException e) {
@@ -133,9 +140,15 @@ public class ServiceBackupRunner {
 
     static ArchiveResult archive(InputStream tarStream, String hostPath, Path part, ZipCompression compression, Set<String> excluded, Set<String> covered)
         throws IOException {
+        return archive(tarStream, hostPath, part, compression, excluded, covered, Set.of(), null);
+    }
+
+    static ArchiveResult archive(InputStream tarStream, String hostPath, Path part, ZipCompression compression, Set<String> excluded, Set<String> covered,
+        Set<String> excludedTrees, FileSource fileSource) throws IOException {
         Path source = Path.of(hostPath);
         Path base = Objects.requireNonNullElse(source.getParent(), source.getRoot());
         Set<String> confirmed = new HashSet<>();
+        Set<String> userExcluded = new HashSet<>();
 
         try (var tar = new TarArchiveInputStream(tarStream); var writer = new ZipPartWriter(part, compression)) {
             TarArchiveEntry entry;
@@ -144,6 +157,12 @@ public class ServiceBackupRunner {
                 if (excluded.contains(name)) {
                     writer.markSkipped(name);
                     LOGGER.debug("Skipping {} in {}, the database snapshot owns that path", name, hostPath);
+                    continue;
+                }
+                if (isInsideAny(name, excludedTrees)) {
+                    writer.markSkipped(name);
+                    userExcluded.add(name);
+                    LOGGER.debug("Skipping {} in {}, it is inside an excluded path", name, hostPath);
                     continue;
                 }
                 if (writer.contains(name)) {
@@ -166,7 +185,11 @@ public class ServiceBackupRunner {
                     writer.addEntry(name, UnixStat.LINK_FLAG | (entry.getMode() & 07777), entry.getLongUserId(), entry.getLongGroupId(), modified,
                         target.length, new ByteArrayInputStream(target));
                 } else if (entry.isLink()) {
-                    if (writer.addCopy(name, entryName(base, source, entry.getLinkName(), false))) {
+                    String target = entryName(base, source, entry.getLinkName(), false);
+                    if (writer.addCopy(name, target)) {
+                        content = true;
+                    } else if (userExcluded.contains(target)) {
+                        storeLinkAsFile(writer, name, fileSource, hostPath);
                         content = true;
                     } else {
                         writer.markSkipped(name);
@@ -191,6 +214,35 @@ public class ServiceBackupRunner {
             writer.complete();
             return new ArchiveResult(entries, confirmed);
         }
+    }
+
+    private static void storeLinkAsFile(ZipPartWriter writer, String name, FileSource fileSource, String hostPath) throws IOException {
+        LOGGER.info("Hard link {} in {} points into an excluded path, storing it as a regular file", name, hostPath);
+        try (var fetched = new TarArchiveInputStream(fileSource.open("/" + name))) {
+            TarArchiveEntry file = fetched.getNextEntry();
+            if (file == null || !file.isFile()) {
+                throw new IOException("Unable to read hard link " + name + " that points into an excluded path");
+            }
+            writer.addEntry(name, UnixStat.FILE_FLAG | (file.getMode() & 07777), file.getLongUserId(), file.getLongGroupId(), file.getModTime().getTime(),
+                file.getRealSize(), fetched);
+        }
+    }
+
+    static Set<String> entryNames(List<String> hostPaths) {
+        Set<String> names = new HashSet<>();
+        for (String hostPath : hostPaths) {
+            Path location = Path.of(hostPath);
+            names.add(location.getRoot().relativize(location).toString());
+        }
+        return names;
+    }
+
+    private static boolean isInsideAny(String name, Set<String> trees) {
+        if (trees.isEmpty()) {
+            return false;
+        }
+        String entry = name.endsWith("/") ? name.substring(0, name.length() - 1) : name;
+        return trees.stream().anyMatch(tree -> entry.equals(tree) || entry.startsWith(tree + "/"));
     }
 
     static String entryName(Path base, Path source, String tarName, boolean directory) throws IOException {

@@ -22,4 +22,7 @@ public class MediaGarrdProperties {
     private String githubApiBaseUrl = "https://api.github.com";
     private Duration updateCheckInterval = Duration.ofHours(24);
     private boolean openPairing = false;
+    private boolean discoveryEnabled = true;
+    private int discoveryPort = 38472;
+    private Integer discoveryAdvertisedPort;
 }

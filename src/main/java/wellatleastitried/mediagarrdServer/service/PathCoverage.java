@@ -41,7 +41,7 @@ final class PathCoverage {
         for (Item candidate : unresolved) {
             if (owners.stream().noneMatch(owner -> owner.item() == candidate)) {
                 owners.stream()
-                    .filter(owner -> candidate.location().startsWith(owner.item().location()))
+                    .filter(owner -> covers(owner.item(), candidate))
                     .findFirst()
                     .ifPresent(owner -> owner.covered().add(candidate));
             }
@@ -52,6 +52,13 @@ final class PathCoverage {
     private static boolean covers(Item other, Item candidate) {
         Path otherLocation = other.location();
         Path candidateLocation = candidate.location();
+        boolean blocked = other.service().excludes().stream()
+            .filter(exclude -> !candidate.service().excludes().contains(exclude))
+            .map(Path::of)
+            .anyMatch(exclude -> exclude.startsWith(candidateLocation) || candidateLocation.startsWith(exclude));
+        if (blocked) {
+            return false;
+        }
         if (candidateLocation.equals(otherLocation)) {
             return TIE_BREAK.compare(other, candidate) < 0;
         }

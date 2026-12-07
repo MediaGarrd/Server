@@ -34,7 +34,8 @@ public class DatabaseQueries {
     CREATE TABLE IF NOT EXISTS services (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL UNIQUE COLLATE NOCASE,
-        paths TEXT NOT NULL
+        paths TEXT NOT NULL,
+        excludes TEXT NOT NULL DEFAULT '[]'
     );
 
     CREATE TABLE IF NOT EXISTS settings (
@@ -108,21 +109,21 @@ public class DatabaseQueries {
     """;
 
     public static final String FETCH_ALL_SERVICES = """
-    SELECT name, paths FROM services
+    SELECT name, paths, excludes FROM services
     ORDER BY name COLLATE NOCASE;
     """;
 
     public static final String FETCH_SERVICE_BY_NAME = """
-    SELECT name, paths FROM services
+    SELECT name, paths, excludes FROM services
     WHERE name = ?;
     """;
 
     public static final String ADD_SERVICE = """
-    INSERT INTO services (name, paths) VALUES (?, ?);
+    INSERT INTO services (name, paths, excludes) VALUES (?, ?, ?);
     """;
 
     public static final String UPDATE_SERVICE = """
-    UPDATE services SET name = ?, paths = ?
+    UPDATE services SET name = ?, paths = ?, excludes = ?
     WHERE name = ?;
     """;
 
@@ -169,12 +170,20 @@ public class DatabaseQueries {
     SELECT COUNT(*) FROM paired_clients;
     """;
 
-    public record Migration(int version, String sql) {}
+    public record Migration(int version, String sql, String appliedCheck) {
+
+        public Migration(int version, String sql) {
+            this(version, sql, null);
+        }
+    }
 
     public static final List<Migration> MIGRATIONS;
     static {
         MIGRATIONS = new ArrayList<Migration>();
         // Migration versions will start at 2, as the initial tables will be schema v1
         MIGRATIONS.add(new Migration(2, "DELETE FROM backup_services WHERE backup_id NOT IN (SELECT id FROM backups)"));
+        MIGRATIONS.add(new Migration(3,
+            "ALTER TABLE services ADD COLUMN excludes TEXT NOT NULL DEFAULT '[]'",
+            "SELECT 1 FROM pragma_table_info('services') WHERE name = 'excludes'"));
     }
 }

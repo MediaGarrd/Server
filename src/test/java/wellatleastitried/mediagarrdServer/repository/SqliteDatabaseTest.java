@@ -48,7 +48,42 @@ class SqliteDatabaseTest extends DatabaseTestBase {
 
         assertEquals(0, count("backup_services"));
         try (var connection = rawConnection(); var rs = connection.createStatement().executeQuery("PRAGMA user_version")) {
-            assertEquals(2, rs.getInt(1));
+            assertEquals(3, rs.getInt(1));
+        }
+    }
+
+    @Test
+    void migrationAddsExcludesToAnExistingServicesTable() throws Exception {
+        db = null;
+        Files.delete(databaseFile());
+        try (var connection = rawConnection(); var statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE services (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, paths TEXT NOT NULL)");
+            statement.execute("INSERT INTO services (name, paths) VALUES ('radarr', '[\"/srv/radarr\"]')");
+            statement.execute("PRAGMA user_version = 2");
+        }
+
+        TestDatabase upgraded = new TestDatabase(properties);
+
+        assertEquals(List.of(new ServiceDefinition("radarr", List.of("/srv/radarr"), List.of())), upgraded.services.fetchServices());
+        upgraded.services.addService(new ServiceDefinition("plex", List.of("/srv/plex"), List.of("/srv/plex/cache")));
+        assertEquals(List.of("/srv/plex/cache"), upgraded.services.fetchService("plex").orElseThrow().excludes());
+        try (var connection = rawConnection(); var rs = connection.createStatement().executeQuery("PRAGMA user_version")) {
+            assertEquals(3, rs.getInt(1));
+        }
+    }
+
+    @Test
+    void migrationToleratesAnAlreadyAddedExcludesColumn() throws Exception {
+        db.services.addService(RADARR);
+        try (var connection = rawConnection(); var statement = connection.createStatement()) {
+            statement.execute("PRAGMA user_version = 2");
+        }
+
+        TestDatabase reopened = new TestDatabase(properties);
+
+        assertEquals(List.of(RADARR), reopened.services.fetchServices());
+        try (var connection = rawConnection(); var rs = connection.createStatement().executeQuery("PRAGMA user_version")) {
+            assertEquals(3, rs.getInt(1));
         }
     }
 
@@ -198,7 +233,7 @@ class SqliteDatabaseTest extends DatabaseTestBase {
 
         try (var connection = DriverManager.getConnection("jdbc:sqlite:" + snapshot); var statement = connection.createStatement()) {
             assertEquals("ok", statement.executeQuery("PRAGMA quick_check").getString(1));
-            assertEquals(2, statement.executeQuery("PRAGMA user_version").getInt(1));
+            assertEquals(3, statement.executeQuery("PRAGMA user_version").getInt(1));
             assertEquals("/backups", statement.executeQuery("SELECT value FROM settings WHERE key = 'backup_root'").getString(1));
             assertEquals("radarr", statement.executeQuery("SELECT name FROM services").getString(1));
             assertEquals("run-1", statement.executeQuery("SELECT archive_id FROM backups").getString(1));

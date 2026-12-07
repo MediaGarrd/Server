@@ -41,11 +41,11 @@ public class ServiceRepository {
     }
 
     public void addService(ServiceDefinition service) {
-        database.update("add service " + service.name(), ADD_SERVICE, service.name(), toJson(service.paths()));
+        database.update("add service " + service.name(), ADD_SERVICE, service.name(), toJson(service.paths()), toJson(service.excludes()));
     }
 
     public boolean updateService(String name, ServiceDefinition service) {
-        return database.update("update service " + name, UPDATE_SERVICE, service.name(), toJson(service.paths()), name) > 0;
+        return database.update("update service " + name, UPDATE_SERVICE, service.name(), toJson(service.paths()), toJson(service.excludes()), name) > 0;
     }
 
     public boolean removeService(String name) {
@@ -54,7 +54,8 @@ public class ServiceRepository {
 
     private static ServiceDefinition toServiceDefinition(ResultSet rs) throws SQLException {
         try {
-            return new ServiceDefinition(rs.getString("name"), JSON.readValue(rs.getString("paths"), PATH_LIST));
+            return new ServiceDefinition(rs.getString("name"), JSON.readValue(rs.getString("paths"), PATH_LIST),
+                JSON.readValue(rs.getString("excludes"), PATH_LIST));
         } catch (JacksonException e) {
             throw new SQLException("Corrupt paths for service " + rs.getString("name"), e);
         }

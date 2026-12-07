@@ -169,6 +169,50 @@ class ServiceBackupRunnerTest {
     }
 
     @Test
+    void excludedTreesAreSkippedAndHardLinksIntoThemAreStoredAsFiles() throws Exception {
+        Path part = runDir.resolve("0.part");
+        Item hardLink = link("data/keep-link", TarConstants.LF_LINK, "data/cache/blob");
+        List<String> fetched = new java.util.ArrayList<>();
+
+        ServiceBackupRunner.ArchiveResult result = ServiceBackupRunner.archive(
+            tar(dir("data/"), dir("data/cache/"), file("data/cache/blob", "b"), dir("data/cache/sub/"), file("data/cache/sub/x", "x"),
+                file("data/cache2", "kept"), file("data/cache.txt", "kept"), hardLink, file("data/keep", "k")),
+            "/srv/data", part, new ZipCompression(1), java.util.Set.of(), java.util.Set.of(),
+            ServiceBackupRunner.entryNames(List.of("/srv/data/cache")), path -> {
+                fetched.add(path);
+                return tar(file("keep-link", "b"));
+            });
+
+        assertEquals(List.of("/srv/data/keep-link"), fetched);
+        assertEquals(Map.of("srv/data/", "", "srv/data/cache2", "kept", "srv/data/cache.txt", "kept", "srv/data/keep-link", "b", "srv/data/keep", "k"),
+            contents(part));
+        assertEquals(5, result.entries());
+    }
+
+    @Test
+    void aFailedFetchOfALinkIntoAnExcludedTreeFailsThePathInsteadOfDroppingTheFile() throws Exception {
+        Item hardLink = link("data/keep-link", TarConstants.LF_LINK, "data/cache/blob");
+
+        assertThrows(IOException.class, () -> ServiceBackupRunner.archive(
+            tar(dir("data/"), file("data/cache/blob", "b"), hardLink), "/srv/data", runDir.resolve("0.part"), new ZipCompression(1),
+            java.util.Set.of(), java.util.Set.of(), ServiceBackupRunner.entryNames(List.of("/srv/data/cache")), path -> {
+                throw new IOException("gone");
+            }));
+    }
+
+    @Test
+    void aServicesExcludesApplyWhenItsPathsAreCopied() throws Exception {
+        ServiceDefinition plex = new ServiceDefinition("plex", List.of("/srv/plex"), List.of("/srv/plex/cache"));
+        when(docker.containerFor(plex)).thenReturn("cid");
+        when(docker.copyFrom("cid", "/srv/plex")).thenReturn(tar(dir("plex/"), dir("plex/cache/"), file("plex/cache/a", "a"), file("plex/db", "d")));
+
+        BackupServiceResult result = runner.run(plex, runDir);
+
+        assertEquals(COMPLETED, result.status());
+        assertEquals(Map.of("srv/plex/", "", "srv/plex/db", "d"), contents(runDir.resolve("plex/0.part")));
+    }
+
+    @Test
     void aHardLinkToASkippedSpecialFileIsSkippedInsteadOfFailingThePath() throws Exception {
         Path part = runDir.resolve("0.part");
 

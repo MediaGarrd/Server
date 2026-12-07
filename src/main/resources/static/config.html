@@ -105,6 +105,13 @@
               <button type="button" class="ghost" data-add-path>+ Add Path</button>
             </fieldset>
           </div>
+          <div class="field-group">
+            <fieldset class="field-set">
+              <legend class="field-label">Excluded paths (optional)</legend>
+              <div class="field-group" data-excludes></div>
+              <button type="button" class="ghost" data-add-exclude>+ Add Excluded Path</button>
+            </fieldset>
+          </div>
           <div class="button-row">
             <button type="submit">Save Service</button>
             <button type="button" class="ghost" data-cancel hidden>Cancel</button>
@@ -118,10 +125,18 @@
           </div>
         </template>
 
+        <template id="excludeTemplate">
+          <div class="input-row">
+            <input name="exclude" aria-label="Excluded path" placeholder="/srv/appdata/radarr/config/cache" pattern="/.+" title="An absolute host path starting with /">
+            <button type="button" class="ghost" title="Remove excluded path" aria-label="Remove excluded path">&times;</button>
+          </div>
+        </template>
+
         <template id="serviceTemplate">
           <tr>
             <td data-name></td>
             <td class="td-mono" data-paths></td>
+            <td class="td-mono" data-excludes></td>
             <td class="actions-cell">
               <button type="button" class="ghost" data-edit>Edit</button>
               <button type="button" class="danger" data-remove>Remove</button>
@@ -133,7 +148,7 @@
         <div class="table-wrap">
           <table>
             <caption class="sr-only">Configured services</caption>
-            <thead><tr><th scope="col">Name</th><th scope="col">Paths</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+            <thead><tr><th scope="col">Name</th><th scope="col">Paths</th><th scope="col">Excluded</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
             <tbody></tbody>
           </table>
         </div>

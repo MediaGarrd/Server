@@ -40,6 +40,14 @@ class SetupPageAssetsTest {
     }
 
     @Test
+    void sendTestKeepsTheEnteredWebhookUrlInTheBox() throws IOException {
+        String webhook = read("js/webhook.js");
+
+        assertTrue(webhook.contains("await save({ clearInput: false });"));
+        assertTrue(webhook.contains("if (clearInput) {"));
+    }
+
+    @Test
     void aFailedUnlockKeepsTheWorkspaceHiddenAndShowsTheError() throws IOException {
         String config = read("js/config.js");
 
@@ -102,7 +110,10 @@ class SetupPageAssetsTest {
         assertTrue(html.contains("aria-label=\"Host path\""));
         assertTrue(html.contains("aria-label=\"Remove path\""));
         assertTrue(html.contains("<caption class=\"sr-only\">"));
-        assertEquals(3, html.split("<th scope=\"col\"", -1).length - 1);
+        assertTrue(html.contains("<legend class=\"field-label\">Excluded paths (optional)</legend>"));
+        assertTrue(html.contains("aria-label=\"Excluded path\""));
+        assertTrue(html.contains("aria-label=\"Remove excluded path\""));
+        assertEquals(4, html.split("<th scope=\"col\"", -1).length - 1);
     }
 
     @Test

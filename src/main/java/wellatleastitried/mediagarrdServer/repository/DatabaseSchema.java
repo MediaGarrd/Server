@@ -5,6 +5,7 @@ import static wellatleastitried.mediagarrdServer.utilities.database.DatabaseQuer
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -64,7 +65,9 @@ final class DatabaseSchema {
             }
 
             try (var statement = connection.createStatement()) {
-                statement.execute(migration.sql());
+                if (!alreadyApplied(statement, migration)) {
+                    statement.execute(migration.sql());
+                }
             } catch (SQLException e) {
                 LOGGER.warn(
                     "Migration failed for v" + migration.version() + ". Aborting the rest of the migrations...",
@@ -79,6 +82,15 @@ final class DatabaseSchema {
         }
 
         connection.commit();
+    }
+
+    private static boolean alreadyApplied(Statement statement, Migration migration) throws SQLException {
+        if (migration.appliedCheck() == null) {
+            return false;
+        }
+        try (var rs = statement.executeQuery(migration.appliedCheck())) {
+            return rs.next();
+        }
     }
 
     static void requireCompleteSchema(Connection connection) throws SQLException {

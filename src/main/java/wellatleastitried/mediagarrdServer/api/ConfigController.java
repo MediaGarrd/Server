@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import wellatleastitried.mediagarrdServer.dto.ConfigUpdateRequest;
 import wellatleastitried.mediagarrdServer.dto.ServerConfigDto;
+import wellatleastitried.mediagarrdServer.dto.ServiceRequest;
 import wellatleastitried.mediagarrdServer.model.ServiceDefinition;
 import wellatleastitried.mediagarrdServer.service.BackupArchiveService;
 import wellatleastitried.mediagarrdServer.service.BackupOrchestratorService;
@@ -81,18 +82,20 @@ public class ConfigController {
 
     @SetupSessionAllowed
     @PostMapping("/services")
-    public ResponseEntity<ServiceDefinition> addService(@RequestBody ServiceDefinition request) {
-        ServiceDefinition service = request.validate();
-        LOGGER.info("POST /api/v1/services, name={}, paths={}", LogSanitizer.clean(service.name()), LogSanitizer.clean(service.paths()));
+    public ResponseEntity<ServiceDefinition> addService(@RequestBody ServiceRequest request) {
+        ServiceDefinition service = request.toDefinition().validate();
+        LOGGER.info("POST /api/v1/services, name={}, paths={}, excludes={}", LogSanitizer.clean(service.name()), LogSanitizer.clean(service.paths()),
+            LogSanitizer.clean(service.excludes()));
         return ResponseEntity.status(HttpStatus.CREATED).body(serviceConfig.add(service));
     }
 
     @SetupSessionAllowed
     @PutMapping("/services/{name}")
-    public ResponseEntity<ServiceDefinition> updateService(@PathVariable String name, @RequestBody ServiceDefinition request) {
-        ServiceDefinition service = request.validate();
-        LOGGER.info("PUT /api/v1/services/{}, name={}, paths={}", LogSanitizer.clean(name), LogSanitizer.clean(service.name()), LogSanitizer.clean(service.paths()));
-        return ResponseEntity.ok(serviceConfig.update(name, service));
+    public ResponseEntity<ServiceDefinition> updateService(@PathVariable String name, @RequestBody ServiceRequest request) {
+        ServiceDefinition service = request.toDefinition().validate();
+        LOGGER.info("PUT /api/v1/services/{}, name={}, paths={}, excludes={}", LogSanitizer.clean(name), LogSanitizer.clean(service.name()),
+            LogSanitizer.clean(service.paths()), request.keepsExistingExcludes() ? "(unchanged)" : LogSanitizer.clean(service.excludes()));
+        return ResponseEntity.ok(serviceConfig.update(name, service, request.keepsExistingExcludes()));
     }
 
     @SetupSessionAllowed

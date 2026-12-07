@@ -65,10 +65,15 @@ Setup session before setup is finished, token afterwards.
 | `GET /config` | The backup location, the number of backups to keep, and the time between backups. |
 | `PUT /config` | The updated configuration after changing the backup location and/or the number of backups to keep. |
 | `PUT /schedule` | The server status after changing the time between backups. The interval is an ISO-8601 duration or a number of seconds and must be between 15 minutes and 365 days, both inclusive. A missing, `null`, zero, negative, shorter or longer interval answers `400` with `Backup interval must be between 15 minutes and 365 days` and nothing is saved. |
-| `GET /services` | Every configured service with its host paths. |
-| `POST /services` | The added service, with `201`. |
-| `PUT /services/{name}` | The updated service. |
+| `GET /services` | Every configured service with its host paths and excluded paths (`excludes`, `[]` when none). |
+| `POST /services` | The added service, with `201`. A missing or `null` `excludes` means none. |
+| `PUT /services/{name}` | The updated service. A missing or `null` `excludes` keeps the stored list, and `[]` clears it. |
 | `DELETE /services/{name}` | An empty `204` once the service is removed. |
+
+A service is `{"name": "plex", "paths": ["/srv/plex/config"], "excludes": ["/srv/plex/config/cache"]}`.
+- **Excluded paths** are left out of the archive: the path itself and everything under it (matched on whole path segments, so `/srv/plex/cache` does not exclude `/srv/plex/cache2`). Each one must be absolute, not `/`, strictly inside one of the service's paths, and no path of the service may be inside an excluded path. A hard link outside an excluded path that points to a file inside it is not dropped: the server reads the link from its own path and stores it as a regular file, and the run fails for that path (reported as `partial`) if it cannot. Excludes do not change what is mounted into the helper container. If another service's path lies inside a path that has an exclude, that other path is backed up on its own instead of being counted as covered.
+- **Brace expansion.** `paths` and `excludes` entries accept bash-style braces, expanded by the server before anything is stored: `/srv/app/{config,data}` becomes `/srv/app/config` and `/srv/app/data`. Lists can be nested (`/srv/{a,b{1,2}}`) and an empty alternative is allowed (`/x/{a,}`). `{x}` and `{}` stay literal, like bash. Globs, `~` and `$VAR` are not expanded. Unbalanced braces answer `400` (`Unbalanced braces in path: <entry>`), and so does an entry that expands to more than 32 paths. The reply and `GET` show the expanded paths. To use a literal `{`, `}` or `,` in a path, escape it with a backslash (`\{`); a stored path that really contains braces must be sent back escaped on `PUT`.
+- Limits: at most 32 paths and 32 excluded paths per service, each at most 4096 characters, with no control characters. A violation answers `400` with the reason.
 
 Statuses:
 | Status | Meaning |
@@ -92,6 +97,14 @@ Statuses:
 | `429` | A test was sent less than 10 seconds ago. The limit is global, counts attempts, and `Retry-After` gives the seconds left. |
 
 A URL must be absolute `http` or `https`, at most 2048 characters, with a host name, without user info (`user:pass@`), a fragment (`#`), or whitespace. A host name with an underscore (for example `http://home_assistant:8123`) is refused: use the IP address or a DNS name. The three message shapes are described in [settings.md](./settings.md#failure-webhook).
+
+## Discovery (UDP)
+Not part of the HTTP API. So a Client can find the server without knowing its address, the server answers a small UDP probe on port `38472` (`MEDIAGARRD_DISCOVERY_PORT`).
+- **Probe** (Client to server): one line of ASCII, `MEDIAGARRD-DISCOVER 1 <nonce>`, where `<nonce>` is 32 lowercase hex characters. The Client may pad it with trailing spaces up to 128 bytes. It should pad to at least 64 bytes, because a reply is only sent when it is no longer than the probe.
+- **Reply** (server to the probe's source address and port): `MEDIAGARRD-HERE 1 <nonce> <scheme> <port>`, with the probe's nonce, the scheme (`http`) and the port of the API (`SERVER_PORT`, or `MEDIAGARRD_DISCOVERY_ADVERTISED_PORT` when it is set). It carries no address, name, version or secret.
+- The Client takes the server's address from the reply's source address, drops replies whose nonce it did not send, and then checks `GET /api/v1/health` at that address and port before showing the server.
+- Anything else is ignored: other sizes, other text, probes from public (non-private, non-loopback, non-link-local) addresses, and probes over the rate limit (5 per source then 1 per second, and 20 per second in total).
+- A probe is a UDP broadcast, which a Docker bridge network does not carry between the LAN and a container. See [settings.md](./settings.md#discovery).
 
 ## Backups
 Token required.

@@ -33,6 +33,12 @@ docker logs mediagarrd-server 2>&1 | grep "Pairing PIN"
 ```
 Enter it in the Client when it asks. The Client receives a token, uses it once to confirm the pairing and sends it with every request, and the PIN stops working once that is done. To pair another Client, create a pairing code from a paired one, or restart the server with `MEDIAGARRD_OPEN_PAIRING=true` to print a new PIN (remove it afterwards). If you are upgrading from a version without pairing, the logs show a `Pairing PIN` on the first start.
 
+### Finding the server from the Client
+The Client's **Scan Local Network** sends a UDP probe, which the server answers on `38472/udp`, and then scans the LAN for the server's API port. With the example compose files (server on a bridge network publishing `38471` and `38472/udp`, Client on the host network) the scan finds the server on `38471`. A Docker bridge network does not reliably carry UDP broadcasts, so if you run the server on a port the Client does not try and want broadcast discovery, run the server with `network_mode: host` (remove `ports`, and `SERVER_PORT` becomes the host port). Otherwise enter the server's address in the Client by hand. Details and the settings to change or turn it off are in [docs/settings.md](./docs/settings.md#discovery).
+
+### Service paths
+In the setup page and the Client, a service path can use braces to name several paths at once: `/srv/app/{config,data}` backs up `/srv/app/config` and `/srv/app/data`. A service can also list excluded paths, which are left out of its archive. See [docs/API.md](./docs/API.md#configuration).
+
 ## Updating
 ```bash
 git pull

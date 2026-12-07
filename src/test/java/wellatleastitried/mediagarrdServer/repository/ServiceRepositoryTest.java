@@ -56,6 +56,20 @@ class ServiceRepositoryTest extends DatabaseTestBase {
     }
 
     @Test
+    void storesAndUpdatesExcludes() {
+        ServiceDefinition plex = new ServiceDefinition("plex", List.of("/srv/plex"), List.of("/srv/plex/cache", "/srv/plex/tmp"));
+        db.services.addService(plex);
+        db.services.addService(new ServiceDefinition("sonarr", List.of("/srv/sonarr")));
+
+        assertEquals(Optional.of(plex), db.services.fetchService("plex"));
+        assertEquals(List.of(), db.services.fetchService("sonarr").orElseThrow().excludes());
+
+        ServiceDefinition cleared = plex.withExcludes(List.of());
+        assertTrue(db.services.updateService("plex", cleared));
+        assertEquals(Optional.of(cleared), db.services.fetchService("plex"));
+    }
+
+    @Test
     void removesService() {
         db.services.addService(RADARR);
 
